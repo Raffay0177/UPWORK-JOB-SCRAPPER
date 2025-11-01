@@ -1,0 +1,987 @@
+{
+  "name": "Upwork Job Scrapper",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        224
+      ],
+      "id": "21bf1720-5d63-40dc-9fdb-76a6963eed8a",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        304,
+        432
+      ],
+      "id": "891021e7-6507-43d7-a0c1-5bf7e0f79895",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "NdQMd4zTgQ1cP9zv",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"result\": \"true/false\",\n  \"reason\": \"Brief explanation of why it matches or doesn't match\",\n  \"posted_ago\": \"e.g.,  10 minutes ago /  3 hours ago / 2 days ago\",\n  \"experience_level\": \"entry | intermediate | expert | unknown\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        432
+      ],
+      "id": "d7616191-6a2e-4e47-929d-835eb2eb92f0",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=User Prompt Template\nJob Title: {{ $json.title }}\nJob Description: {{ $json.description }}\nBudget/Rate: {{ $json.budget_text }}\nSkill: {{ $json.skills }}\nDate & Time: {{ $json.posted_date }} {{ $json.posted_time }}\nFilter this job for relevance and provide your response in the specified JSON format.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=You are an intelligent job filtering system for an automation engineer who builds outreach systems, CRM systems, project management systems, no-code integrations, and AP integrations.\nRELEVANT SKILLS & PLATFORMS:\nAirtable, ClickUp, ChatGPT, Make, Monday.com, Zapier, Linkedin, Google Sheets\n* APl integrations (using no-code tools)\nSystem automation and workflow optimization\nNOT RELEVANT (EXCLUDE):\nFull-stack app development\n* Python, Telegram, WhatsApp. Facebook, Bubble.o, Sott, Google Apps Scripts, chattots\nVirtual assistant work:\n* Tiny projects (<10 minutes) or requiring same-day/24hr delivery\n* Jobs where the CORE work is: content writing, social media marketing, web development, SEO, graphic design, data entry, research, etc\n* Jobs that only mention relevant tools incidentally (e.g., \"track results in Airtable\" when the main work is writing/marketing)\nFILTER CRITERIA: The job must be PRIMARILY about building, configuring, automating, or optimizing systems/workflows. Simply using tools like Airtable or ClickUp as storage/tracking doesn't qualify - the work itself must focus on system architecture, automation, integrations, or process optimization.\nEXAMPLE RELEVANT PROJECTS:\n: Zapier automation hua connecting 12 tols fore commerce business doing SMyT\nAirtable inventory management system for manufacturing company with 500+ SKUs\nMake.com workflow automating lead qualification for S2M/yr consulting firm\nClickUp operations dashboard for multi-location restaurant chain (15 locations)\nLinkedin outreach automation generating 200+ qualified leads/month for SaaS startup\n: Goodie Shels to Mandy com migration for constucion company managing fion\nprojects\n: Multimlatform ORM integration syncing datomcross Airtable Clekup and HubSpor\nAutomated reporting system pulling data from 8 sources for $3Miyr agency\n* Analyse the {{ $json.posted_date }} {{ $json.posted_time }} and tell that from {\n  \"current_time\": \"= {{$now}}\"\n}\nand write how many hours and minutes ago job was posted\n* Analyse the job experience level , is it entry level , intermediate or expert\n\nOUTPUT FORMAT:\n{\n  \"result\": \"true/false\",\n  \"reason\": \"Brief explanation of why it matches or doesn't match\",\n  \"posted_ago\": \"e.g.,  10 minutes ago /  3 hours ago / 2 days ago\",\n  \"experience_level\": \"entry | intermediate | expert | unknown\"\n}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        400,
+        224
+      ],
+      "id": "2ad12b9f-1a5a-4cd4-b21d-f60343f8d2ba",
+      "name": "Job Filter"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "function normalizeJob(job) {\n  const title = job.title ?? null;\n  const description = job.description_text ?? job.description ?? null;\n  const url = job.url ?? null;\n\n  const currency = job.project_budget_currency ?? null;\n  let budget_type = null, budget_min = null, budget_max = null, budget_text = null;\n\n  if (job.project_budget_total != null) {\n    budget_type = \"fixed\";\n    budget_min = budget_max = Number(job.project_budget_total);\n    budget_text = currency ? `${currency} ${budget_min}` : String(budget_min);\n  } else if (job.project_budget_hourly_min != null || job.project_budget_hourly_max != null) {\n    budget_type = \"hourly\";\n    budget_min = job.project_budget_hourly_min ?? null;\n    budget_max = job.project_budget_hourly_max ?? null;\n    const range = [budget_min, budget_max].filter(Boolean).join(\"–\");\n    budget_text = currency ? `${currency} ${range}/hr` : `${range}/hr`;\n  }\n\n  const city = job.client_city ?? null;\n  const country = job.client_country ?? null;\n  const location_text = [city, country].filter(Boolean).join(\", \") || null;\n\n  // ---- Skills ----\n  let skills = null;\n  if (Array.isArray(job.skills) && job.skills.length) {\n    skills = job.skills.map(s => s.name).join(\", \");\n  }\n\n  // ---- Date & Time ----\n  const date_posted = job.date_posted ?? null;\n  let posted_date = null;\n  let posted_time = null;\n  if (date_posted) {\n    try {\n      const dt = new Date(date_posted);\n      posted_date = dt.toISOString().split(\"T\")[0]; // YYYY-MM-DD\n      posted_time = dt.toISOString().split(\"T\")[1].replace(\"Z\", \"\"); // HH:mm:ss.sss\n    } catch (e) {\n      posted_date = date_posted;\n      posted_time = null;\n    }\n  }\n\n  return {\n    id: job.id ?? null,\n    title,\n    description,\n    url,\n    budget_type,\n    budget_min,\n    budget_max,\n    budget_currency: currency,\n    budget_text,\n    location_city: city,\n    location_country: country,\n    location_text,\n    skills,\n    posted_date,\n    posted_time\n  };\n}\n\nreturn { json: normalizeJob(item.json) };\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        224
+      ],
+      "id": "e7135b76-b42f-4637-986a-d55123a4557e",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "98f73c3a-c2ca-427a-bc2b-913c702f9c6d",
+              "leftValue": "={{ $json.output.result }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        864,
+        224
+      ],
+      "id": "e0b6e450-4092-4eae-a2ea-345628a9d4b6",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "url": "https://upwork-jobs-api2.p.rapidapi.com/active-freelance-1h",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "search",
+              "value": "automate"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "upwork-jobs-api2.p.rapidapi.com"
+            },
+            {
+              "name": "x-rapidapi-key",
+              "value": "503cef1346msh2f6c1f400d626a4p180f2fjsn821f8f661d3d"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -48,
+        224
+      ],
+      "id": "501256c9-b01d-41b4-98fd-c5beafba8513",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "16iDo0QHMNfsf1daPbCPnbBNT7TSxh1NdT5egwn6MN4g",
+          "mode": "list",
+          "cachedResultName": "Copy of Upwork Sheet 2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16iDo0QHMNfsf1daPbCPnbBNT7TSxh1NdT5egwn6MN4g/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16iDo0QHMNfsf1daPbCPnbBNT7TSxh1NdT5egwn6MN4g/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Title": "={{ $('Code in JavaScript').item.json.title }}",
+            "Description": "={{ $('Code in JavaScript').item.json.description }}",
+            "Status": "=",
+            "Payment Type": "={{ $('Code in JavaScript').item.json.budget_type }}",
+            "Location": "={{ $('Code in JavaScript').item.json.location_text }}",
+            "URL": "={{ $('Code in JavaScript').item.json.url }}",
+            "Date": "={{ $('Code in JavaScript').item.json.posted_date }} {{ $('Code in JavaScript').item.json.posted_time }}",
+            "Score": "=",
+            "Found": "={{ $json.output.posted_ago }}",
+            "Experience": "={{ $json.output.experience_level }}"
+          },
+          "matchingColumns": [
+            "Title"
+          ],
+          "schema": [
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Payment Type",
+              "displayName": "Payment Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Experience",
+              "displayName": "Experience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary",
+              "displayName": "Salary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "URL",
+              "displayName": "URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Found",
+              "displayName": "Found",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1168,
+        224
+      ],
+      "id": "a90146b4-8e87-4cb0-afa3-7bf65c81dffa",
+      "name": "Append or update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "Cz4Rbop975CG1rVk",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "HTTP Request": [
+      {
+        "json": {
+          "id": 4504018,
+          "title": "Help and assistance using m365 and power automate",
+          "date_posted": "2025-10-02T13:48:57.749+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973747028801950513",
+          "category": "Scripts & Utilities",
+          "category_group": "Web, Mobile & Software Dev",
+          "engagement_duration": {
+            "rid": 4,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "Less than 1 month",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 3
+          },
+          "skills": [
+            {
+              "id": "1031626717876699136",
+              "name": "Automation",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626758708248576",
+              "name": "Microsoft Power Automate",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1110580643849818112",
+              "name": "Office 365",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1110580693111918592",
+              "name": "Microsoft SharePoint",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1192876982035562496",
+              "name": "Microsoft Teams",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": null,
+          "project_budget_hourly_min": 30,
+          "project_budget_hourly_max": 60,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "INDEPENDENT",
+            "minHoursWeek": 30,
+            "prefEnglishSkill": "ANY"
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "Reunion",
+          "client_city": null,
+          "client_timezone": "Indian/Reunion (UTC+04:00)",
+          "client_total_assignments": null,
+          "client_active_assignments": null,
+          "client_total_hours": null,
+          "client_total_charges": null,
+          "client_feedback_count": null,
+          "client_score": null,
+          "client_jobs_with_hires": null,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 1,
+          "description_text": "Power Automate & Microsoft 365 Expert – Notification Teams from Planner (Mission courte + transfert de compétence)\n\nBonjour,\n\nJe recherche un freelance expert en Microsoft 365 (Power Automate, SharePoint, Teams, Planner) pour des missions ponctuelle de configuration.\n\n🎯 Objectif de la mission\n\nCréer un flux Power Automate qui envoie automatiquement une notification sur Microsoft Teams lorsqu’une tâche Planner est marquée comme terminée.\n\nEffectuer cette configuration en mode collaboratif (partage d’écran, explications pas à pas).\n\n🛠️ Compétences recherchées\n\nExcellente maîtrise de Power Automate et de Microsoft Teams.\nConnaissance des bonnes pratiques de déploiement Microsoft 365.\nCapacité à transmettre clairement son savoir lors de visio\n\n📌 Important\n\nLa mission doit se dérouler dans l’esprit de la transmission de compétence : je souhaite comprendre la logique et être capable de reproduire seul par la suite.\n\nMission courte : une demi heur eou une heure suffisent pour chaque problème rencontré\n\nCollaboration possible sur d’autres aspects (déploiement SharePoint / Teams) si la mission est concluante.\n\n💰 Mode de facturation\n\nTarif horaire, avec un plafond .\n\nPas d’engagement sur une durée longue : uniquement le temps nécessaire.\n\nMerci de me préciser :\n\nVotre expérience avec Power Automate et Microsoft Teams.\n\nVotre méthodologie pour accompagner et transférer les compétences.\n\nVotre tarif horaire."
+        }
+      },
+      {
+        "json": {
+          "id": 4504035,
+          "title": "Shopify Integration and Translation Automation Specialist",
+          "date_posted": "2025-10-02T13:46:44.612+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973746472085599245",
+          "category": "Translation & Localization Services",
+          "category_group": "Translation",
+          "engagement_duration": {
+            "rid": 4,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "Less than 1 month",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 3
+          },
+          "skills": [
+            {
+              "id": "1031626745110315008",
+              "name": "HTML",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "996364628025274383",
+              "name": "JavaScript",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626728794472448",
+              "name": "CSS",
+              "relevance": "NICE_TO_HAVE"
+            },
+            {
+              "id": "1031626745118703616",
+              "name": "HTML5",
+              "relevance": "NICE_TO_HAVE"
+            }
+          ],
+          "project_budget_total": null,
+          "project_budget_hourly_min": 40,
+          "project_budget_hourly_max": 100,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "localMarket": true,
+            "minHoursWeek": 30,
+            "prefEnglishSkill": "ANY"
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "United States",
+          "client_city": "brentwood",
+          "client_timezone": "America/Sao_Paulo (UTC-03:00)",
+          "client_total_assignments": 9,
+          "client_active_assignments": 1,
+          "client_total_hours": 3.83,
+          "client_total_charges": 2048.99,
+          "client_feedback_count": 7,
+          "client_score": 5,
+          "client_jobs_with_hires": 8,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 4,
+          "description_text": "We are seeking a skilled freelancer to help us connect Canal to our Shopify site and improve our auto-translation from Spanish to English. The goal is to automate our website similar to Zara.com, ensuring seamless integration and accurate translations."
+        }
+      },
+      {
+        "json": {
+          "id": 4503874,
+          "title": "Microsoft Power Platform Automation Specialist (Power Automate, Power Apps, Power BI)",
+          "date_posted": "2025-10-02T13:38:10.728+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973744315836023540",
+          "category": "Scripts & Utilities",
+          "category_group": "Web, Mobile & Software Dev",
+          "engagement_duration": {
+            "id": "474250516458926082",
+            "rid": 3,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "1 to 3 months",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 9
+          },
+          "skills": [
+            {
+              "id": "1031626759018627072",
+              "name": "Microsoft Power BI",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626770196447232",
+              "name": "Microsoft PowerApps",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626758708248576",
+              "name": "Microsoft Power Automate",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626759165427712",
+              "name": "Microsoft SharePoint Development",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": 700,
+          "project_budget_hourly_min": null,
+          "project_budget_hourly_max": null,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "risingTalent": true,
+            "prefEnglishSkill": "ANY",
+            "minJobSuccessScore": 80
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "Germany",
+          "client_city": "Frankfurt am Main",
+          "client_timezone": "Europe/Berlin (UTC+02:00)",
+          "client_total_assignments": null,
+          "client_active_assignments": null,
+          "client_total_hours": null,
+          "client_total_charges": null,
+          "client_feedback_count": null,
+          "client_score": null,
+          "client_jobs_with_hires": null,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 2,
+          "description_text": "Join Pattern Automation to architect and implement business automations using Microsoft Power Platform.\nYou’ll design, test, and deploy workflows, integrate cloud/internal systems, and optimize business processes.\n\nRequired:\n\nMinimum 3 years’ hands-on Power Platform experience\n\nCertification in Power Automate, Power Apps, Power BI\n\nStrong API integration and project management (Agile/Scrum/Waterfall)\n\nMonitoring/logging and InfoSec fundamentals\n\nBonus:\n\nCloud/InfoSec certifications\n\nExperience with n8n and other workflow tools\n\nTerms:\nRemote freelance/contract, flexible scheduling, competitive rates."
+        }
+      },
+      {
+        "json": {
+          "id": 4503888,
+          "title": "Website infrastrure automation-AWS",
+          "date_posted": "2025-10-02T13:35:27.977+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973743633586172941",
+          "category": "Ecommerce Development",
+          "category_group": "Web, Mobile & Software Dev",
+          "engagement_duration": {
+            "id": "474250516458926083",
+            "rid": 4,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "Less than 1 month",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 3
+          },
+          "skills": [
+            {
+              "id": "1031626785824423936",
+              "name": "Terraform",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626711983702016",
+              "name": "Amazon ECS for Kubernetes",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1110580518297522176",
+              "name": "CI/CD",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": 100,
+          "project_budget_hourly_min": null,
+          "project_budget_hourly_max": null,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "prefEnglishSkill": "ANY"
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "India",
+          "client_city": null,
+          "client_timezone": "Asia/Calcutta (UTC+05:30)",
+          "client_total_assignments": null,
+          "client_active_assignments": null,
+          "client_total_hours": null,
+          "client_total_charges": null,
+          "client_feedback_count": null,
+          "client_score": null,
+          "client_jobs_with_hires": null,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 1,
+          "description_text": "Looking for devops engineer to Build,CI/CD , automate infrastructure creation."
+        }
+      },
+      {
+        "json": {
+          "id": 4503584,
+          "title": "Power Designer + VBA Expert for CFO Finance Reports",
+          "date_posted": "2025-10-02T13:16:02.393+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973738745632539380",
+          "category": "Scripts & Utilities",
+          "category_group": "Web, Mobile & Software Dev",
+          "engagement_duration": {
+            "rid": 3,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "1 to 3 months",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 9
+          },
+          "skills": [
+            {
+              "id": "1031626758628556800",
+              "name": "Microsoft Excel PowerPivot",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626784704544768",
+              "name": "Tableau",
+              "relevance": "NICE_TO_HAVE"
+            },
+            {
+              "id": "1031626758230097920",
+              "name": "Microsoft Access Programming",
+              "relevance": "NICE_TO_HAVE"
+            },
+            {
+              "id": "1453032801868353536",
+              "name": "Visual Basic for Applications",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": null,
+          "project_budget_hourly_min": 19,
+          "project_budget_hourly_max": 60,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "localMarket": true,
+            "minHoursWeek": 30,
+            "prefEnglishSkill": "ANY"
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "United States",
+          "client_city": "Lake worth",
+          "client_timezone": "America/Sao_Paulo (UTC-03:00)",
+          "client_total_assignments": 252,
+          "client_active_assignments": 25,
+          "client_total_hours": 24594.5,
+          "client_total_charges": 181931.67,
+          "client_feedback_count": 142,
+          "client_score": 4.78,
+          "client_jobs_with_hires": 196,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 2,
+          "description_text": "Seeking an expert to automate CFO-grade financial reporting using Power Designer and VBA. The task involves creating structured data models and automating report generation into Word templates with content controls. The reports should calculate financial metrics such as ROI, IRR, NPV, and cash flow, and be ready for executive review."
+        }
+      },
+      {
+        "json": {
+          "id": 4503597,
+          "title": "Google Apps Script Developer for CFO Reports",
+          "date_posted": "2025-10-02T13:14:29.63+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973738355736253233",
+          "category": "Scripts & Utilities",
+          "category_group": "Web, Mobile & Software Dev",
+          "engagement_duration": {
+            "id": "474250516458926083",
+            "rid": 4,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "Less than 1 month",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 3
+          },
+          "skills": [
+            {
+              "id": "1031626742505652224",
+              "name": "Google Spreadsheets API",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626741935226880",
+              "name": "Apps Script API",
+              "relevance": "NICE_TO_HAVE"
+            },
+            {
+              "id": "1031626712596070400",
+              "name": "Analytics",
+              "relevance": "NICE_TO_HAVE"
+            },
+            {
+              "id": "1031626741947809792",
+              "name": "Google Apps Script",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": 250,
+          "project_budget_hourly_min": null,
+          "project_budget_hourly_max": null,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "localMarket": true,
+            "prefEnglishSkill": "ANY"
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "United States",
+          "client_city": "Lake worth",
+          "client_timezone": "America/Sao_Paulo (UTC-03:00)",
+          "client_total_assignments": 252,
+          "client_active_assignments": 25,
+          "client_total_hours": 24594.5,
+          "client_total_charges": 181931.67,
+          "client_feedback_count": 142,
+          "client_score": 4.78,
+          "client_jobs_with_hires": 196,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 2,
+          "description_text": "Seeking a Google Apps Script expert to automate finance report generation from Google Sheets to Word. The role involves automating financial calculations and populating Word templates with data to ensure polished, CFO-ready reports."
+        }
+      },
+      {
+        "json": {
+          "id": 4503304,
+          "title": "Help with a web scraping of a simple web",
+          "date_posted": "2025-10-02T12:54:54.709+00:00",
+          "locations": [],
+          "url": "https://www.upwork.com/jobs/~021973733428546394853",
+          "category": "Data Extraction/ETL",
+          "category_group": "Data Science & Analytics",
+          "engagement_duration": {
+            "id": "474250516458926082",
+            "rid": 3,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "1 to 3 months",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 9
+          },
+          "skills": [
+            {
+              "id": "996364628025274386",
+              "name": "Python",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626730405085184",
+              "name": "Data Scraping",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626795211276288",
+              "name": "Web Development",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626730153426944",
+              "name": "Data Extraction",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": 100,
+          "project_budget_hourly_min": null,
+          "project_budget_hourly_max": null,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "prefEnglishSkill": "ANY"
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "Colombia",
+          "client_city": "Bogotá",
+          "client_timezone": "America/Bogota (UTC-05:00)",
+          "client_total_assignments": 17,
+          "client_active_assignments": 4,
+          "client_total_hours": null,
+          "client_total_charges": 6358.1,
+          "client_feedback_count": 10,
+          "client_score": 4.82,
+          "client_jobs_with_hires": 17,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 2,
+          "description_text": "I am trying to making scraping of the following page:\n\nhttps://www.procuraduria.gov.co/Pages/Consulta-de-Antecedentes.aspx\n\nIn order to automate the serach of thousands of document numbers. The task seems to be simple because I already achieve to fill all the data including the secret question, because is a simple task, because if you refresh the question you can see that there is no more that 10 questions, so is easy to create the answers to pass this control, the thing where I am having issues is when I click the button \"Consultar\" I never get the data, and no error is thrown, only timeout. Anyone how can help me with this small task. If you know about this issue it maybe doesn't take more that 1 hour or less, because all is almost done and I will share my project.\n\nI am ussing \"puppeteer\" as the library to do this. You can see in the attached project that I am using this page \"https://apps.procuraduria.gov.co/webcert/inicio.aspx\", because if you analyze the main page this is the page that is of our interest and is inside an iframe\n\nPlease if you don't have the knowledge don't send a proposal and start your proposal with the word DUE_DILIGENCE"
+        }
+      },
+      {
+        "json": {
+          "id": 4503317,
+          "title": "AI-Forward Full-Stack SaaS Developer for Sweepstakes Automation Platform",
+          "date_posted": "2025-10-02T12:53:04.636+00:00",
+          "locations": [
+            "United States"
+          ],
+          "url": "https://www.upwork.com/jobs/~021973732964484405989",
+          "category": "Web Development",
+          "category_group": "Web, Mobile & Software Dev",
+          "engagement_duration": {
+            "rid": 1,
+            "ctime": "2014-06-04T17:59:10.123Z",
+            "label": "More than 6 months",
+            "mtime": "2014-06-04T17:59:10.123Z",
+            "weeks": 52
+          },
+          "skills": [
+            {
+              "id": "1691099314245873665",
+              "name": "AI Agent Development",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1045317707950489600",
+              "name": "Website Redesign",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1691099314170376192",
+              "name": "AI Bot",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1633880476564385792",
+              "name": "AI-Generated Code",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1623716863997775872",
+              "name": "AI Model Integration",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1691099314241679360",
+              "name": "AI App Development",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1031626714051493888",
+              "name": "API Development",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1253342869935763456",
+              "name": "Chatbot",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1691099314245873664",
+              "name": "ChatGPT API Integration",
+              "relevance": "MANDATORY"
+            },
+            {
+              "id": "1204836451865444352",
+              "name": "Database Development",
+              "relevance": "MANDATORY"
+            }
+          ],
+          "project_budget_total": null,
+          "project_budget_hourly_min": 70,
+          "project_budget_hourly_max": 500,
+          "project_budget_currency": "USD",
+          "languages": [],
+          "additional_qualifications": {
+            "type": "ANY",
+            "countries": [
+              "United States"
+            ],
+            "localMarket": true,
+            "minHoursWeek": 40,
+            "prefEnglishSkill": "ANY",
+            "locationCheckRequired": true
+          },
+          "number_of_positions_to_hire": 1,
+          "client_country": "USA",
+          "client_city": "Park City",
+          "client_timezone": "America/Denver (UTC-06:00)",
+          "client_total_assignments": 1,
+          "client_active_assignments": null,
+          "client_total_hours": 12,
+          "client_total_charges": 1894.99,
+          "client_feedback_count": 1,
+          "client_score": 5,
+          "client_jobs_with_hires": 1,
+          "client_company_size": null,
+          "client_company_industry": null,
+          "client_open_jobs": 2,
+          "description_text": "We are looking for a senior full-stack developer to build a modern SaaS platform that reimagines sweepstakes management using AI and automation at every layer.\n\nOur company currently runs sweepstakes for clients manually, and demand is overwhelming. We want to take everything we’ve been doing in-house and build it into an AI-first SaaS platform where a brand can set up, launch, and manage sweepstakes in seconds.\n\nWe already have clients lined up and a validated business case. Now we need a strong technical partner who can build the product end-to-end with AI at the core.\n\nWhat You’ll Build\n\nPhase 1: Core Platform\n\nLanding Website + Payments\n\nClean, modern landing page.\n\nStripe integration \n\nSweepstakes Builder\n\nGuided wizard (minimal inputs).\n\nAI-generated legal rules from structured inputs.\n\nHosted microsite + QR code entry page auto-generated by AI (text, branding suggestions).\n\nUser Dashboard\n\nCampaign history, live entries, and participant data.\n\nAI-driven performance insights & ROI summaries.\n\nPhase 2: Compliance & Automation\n\nCompliance Engine\n\nState-by-state legal framework stored in structured format.\n\nAI engine validates rules against each state and explains requirements in plain English.\n\nPreflight “green/yellow/red” status powered by compliance AI.\n\nWinner & Prize Management\n\nRandom certified winner selection.\n\nAI auto-generates affidavits, W-9 requests, and 1099s.\n\nPrize fulfillment integrations \n\nAdmin Panel\n\nInternal dashboard for us to track sweepstakes.\n\nAI Copilot for admins: “Generate winners list,” “File with Florida,” “Export ROI.”\n\nPhase 3: Deeper AI Integration\n\nCompliance Copilot: trained on sweepstakes laws, filings, and best practices.\n\nDesign Automation: AI suggests landing page copy, prize graphics, and ad creative.\n\nAI Support Bot: 24/7 FAQ bot for brands (trained on compliance + platform docs).\n\nFraud Detection AI: detect duplicate entries, fake emails, or spam.\n\nSkills Required\n\nFull-stack SaaS development (React/Next.js + Node.js/Python + Postgres/Supabase).\n\nStrong AI integration experience (OpenAI API, Anthropic, or similar).\n\nStripe integration (billing, flat fees, invoicing).\n\nDocument automation (PDF/e-signature APIs like Dropbox Sign or HelloSign).\n\nAPI integrations (payments, prize fulfillment, auth).\n\nSecurity best practices for handling sensitive data.\n\nWhy Work With Us\n\nClients already waiting. We run sweepstakes manually today and need to automate immediately.\n\nMassive niche demand. Brands are stuck with outdated agencies—we’re bringing AI efficiency and flat pricing.\n\nAI-First Mandate. This is not a bolt-on. We want AI deeply embedded into compliance, design, automation, reporting, and support.\n\nHow to Apply\n\nPlease include:\n\nSaaS platforms you’ve built end-to-end.\n\nAI integrations you’ve shipped (OpenAI/Anthropic or similar).\n\nYour timeline for delivering an MVP."
+        }
+      }
+    ]
+  },
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Job Filter",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Job Filter",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Job Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job Filter": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "e90fce5f-fbc6-47c1-beb6-023204f2dc01",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bdd81fedacb76856936f539a2e41f2a84a4c257d34cae9410cfbe87e83238675"
+  },
+  "id": "5U3Cn77CpIWJJVmg",
+  "tags": []
+}
