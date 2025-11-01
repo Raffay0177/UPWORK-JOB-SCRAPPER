@@ -32,7 +32,7 @@
       "name": "OpenAI Chat Model",
       "credentials": {
         "openAiApi": {
-          "id": "NdQMd4zTgQ1cP9zv",
+          "id": "",
           "name": "OpenAi account"
         }
       }
@@ -147,7 +147,7 @@
             },
             {
               "name": "x-rapidapi-key",
-              "value": "503cef1346msh2f6c1f400d626a4p180f2fjsn821f8f661d3d"
+              "value": "{{ $env.RAPIDAPI_KEY }}"
             }
           ]
         },
@@ -167,17 +167,17 @@
         "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
-          "value": "16iDo0QHMNfsf1daPbCPnbBNT7TSxh1NdT5egwn6MN4g",
+          "value": "YOUR_GOOGLE_SHEET_ID",
           "mode": "list",
-          "cachedResultName": "Copy of Upwork Sheet 2",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16iDo0QHMNfsf1daPbCPnbBNT7TSxh1NdT5egwn6MN4g/edit?usp=drivesdk"
+          "cachedResultName": "Your Sheet Name",
+          "cachedResultUrl": ""
         },
         "sheetName": {
           "__rl": true,
           "value": "gid=0",
           "mode": "list",
           "cachedResultName": "Sheet1",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/16iDo0QHMNfsf1daPbCPnbBNT7TSxh1NdT5egwn6MN4g/edit#gid=0"
+          "cachedResultUrl": ""
         },
         "columns": {
           "mappingMode": "defineBelow",
@@ -322,7 +322,7 @@
       "name": "Append or update row in sheet",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "Cz4Rbop975CG1rVk",
+          "id": "",
           "name": "Google Sheets account"
         }
       }
@@ -980,8 +980,8 @@
   "versionId": "e90fce5f-fbc6-47c1-beb6-023204f2dc01",
   "meta": {
     "templateCredsSetupCompleted": true,
-    "instanceId": "bdd81fedacb76856936f539a2e41f2a84a4c257d34cae9410cfbe87e83238675"
+    "instanceId": ""
   },
-  "id": "5U3Cn77CpIWJJVmg",
+  "id": "",
   "tags": []
 }

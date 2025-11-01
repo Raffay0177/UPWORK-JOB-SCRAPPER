@@ -1,0 +1,23 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# API Keys and Secrets
+*secrets*.json
+*credentials*.json
+*keys*.json
+
+# n8n workflow files with credentials (optional - uncomment if you want to ignore workflows)
+# *.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
